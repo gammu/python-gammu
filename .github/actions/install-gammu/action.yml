@@ -1,4 +1,5 @@
 name: Install Gammu
+description: Install the Gammu libraries and development headers
 
 runs:
   using: composite

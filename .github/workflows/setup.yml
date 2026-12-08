@@ -24,39 +24,55 @@ jobs:
         with:
           name: dist-sdist
           path: dist
+          if-no-files-found: error
 
-  linux:
+  unix-wheels:
+    outputs:
+      job-total: ${{ strategy.job-total }}
     strategy:
       matrix:
         include:
           - architecture: x86_64
+            platform: linux
             runner: ubuntu-24.04
           - architecture: aarch64
+            platform: linux
             runner: ubuntu-24.04-arm
+          - architecture: x86_64
+            platform: macos
+            runner: macos-15-intel
+          - architecture: arm64
+            platform: macos
+            runner: macos-15
     runs-on: ${{ matrix.runner }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Build wheels
-        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Build and verify wheels
         env:
-          CIBW_ARCHS_LINUX: ${{ matrix.architecture }}
-      - name: Store the Linux wheels
+          CIBW_ARCHS: ${{ matrix.architecture }}
+        run: uv run --script .github/scripts/build-wheels.py
+      - name: Store the wheels
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: dist-linux-${{ matrix.architecture }}
+          name: dist-${{ matrix.platform }}-${{ matrix.architecture }}
           path: wheelhouse
+          if-no-files-found: error
 
   windows:
+    outputs:
+      job-total: ${{ strategy.job-total }}
     runs-on: windows-latest
     strategy:
       matrix:
-        python-version: 
+        python-version:
           - "3.10"
           - "3.11"
           - "3.12"
           - "3.13"
           - "3.14"
+          - "3.15"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,23 +80,78 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
+          architecture: x64
       - uses: ./.github/actions/install-gammu
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: build
-        run: uv build --wheel
+        run: uv build --wheel --python (Get-Command python).Source
+      - name: Test the built wheel
+        shell: pwsh
+        env:
+          PYTHON_VERSION: ${{ matrix.python-version }}
+        run: |
+          $wheels = @(Get-ChildItem dist -Filter '*.whl')
+          $tag = 'cp' + $env:PYTHON_VERSION.Replace('.', '')
+          if ($wheels.Count -ne 1 -or $wheels[0].Name -notlike "*-$tag-$tag-win_amd64.whl") {
+            throw "Expected one $tag-$tag-win_amd64 wheel"
+          }
+          $venv = Join-Path $env:RUNNER_TEMP 'wheel-test'
+          uv venv --python (Get-Command python).Source $venv
+          $python = Join-Path $venv 'Scripts/python.exe'
+          uv pip install --python $python --no-deps $wheels[0].FullName
+          Set-Location $env:RUNNER_TEMP
+          Remove-Item Env:GAMMU_PATH -ErrorAction SilentlyContinue
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch '^C:[/\\]Gammu([/\\]|$)' }) -join ';'
+          & $python -I -c "import gammu; gammu.Version()"
       - name: Store the binary wheel
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dist-windows-${{ matrix.python-version }}
           path: dist
+          if-no-files-found: error
 
   check:
     needs:
-    - linux
     - sdist
+    - unix-wheels
     - windows
+    if: ${{ !cancelled() }}
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-26.04
     steps:
+    - name: Require every build job to pass
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        UNIX_JOB_TOTAL: ${{ needs.unix-wheels.outputs.job-total }}
+        WINDOWS_JOB_TOTAL: ${{ needs.windows.outputs.job-total }}
+      run: |
+        gh api --paginate --slurp \
+          "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" |
+          python3 -c '
+        import json
+        import os
+        import sys
+
+        jobs = [job for page in json.load(sys.stdin) for job in page["jobs"]]
+        for group, total in (
+            ("sdist", "1"),
+            ("unix-wheels", os.environ["UNIX_JOB_TOTAL"]),
+            ("windows", os.environ["WINDOWS_JOB_TOTAL"]),
+        ):
+            entries = [job for job in jobs if job["name"].split(" (", 1)[0] == group]
+            for job in entries:
+                name, status, conclusion = job["name"], job["status"], job["conclusion"]
+                if status != "completed" or conclusion != "success":
+                    sys.exit(f"{name}: {status}, conclusion {conclusion}")
+            if not total:
+                sys.exit(f"{group}: expected job count is unavailable")
+            distinct = len({job["name"] for job in entries})
+            if len(entries) != int(total) or distinct != len(entries):
+                sys.exit(f"{group}: expected {total} jobs, found {distinct} distinct jobs in {len(entries)} entries")
+        '
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
@@ -96,18 +167,21 @@ jobs:
       with:
         path: dist
         merge-multiple: true
+    - name: Check source distribution count
+      run: |
+        shopt -s nullglob
+        archives=(dist/*.tar.gz)
+        if [ "${#archives[@]}" -ne 1 ]; then
+          echo "Expected exactly one source distribution" >&2
+          exit 1
+        fi
     - run: uvx twine check --strict dist/*
     - run: uvx abi3audit dist/*abi3*.whl
-    - name: Check Linux wheel contents
+    - name: Inspect Linux wheel tags
       shell: bash
       run: |
-        test "$(find dist -maxdepth 1 -name '*manylinux*.whl' | wc -l)" -eq 10
-        for wheel in dist/*manylinux*.whl; do
+        for wheel in dist/*manylinux*.whl dist/*musllinux*.whl; do
           uvx auditwheel show "$wheel"
-          if unzip -Z1 "$wheel" | grep -E '(^|/)[^/]+[.]libs/'; then
-            echo "Unexpected bundled shared libraries in $wheel"
-            exit 1
-          fi
         done
     - run: uvx pydistcheck --inspect dist/*
     - run: uvx check-wheel-contents dist/*.whl
@@ -120,9 +194,6 @@ jobs:
       id-token: write
     needs:
       - check
-      - linux
-      - sdist
-      - windows
     if: startsWith(github.ref, 'refs/tags/')  && github.repository == 'gammu/python-gammu'
 
     steps:
@@ -141,9 +212,6 @@ jobs:
     name: Create release on GitHub
     needs:
       - check
-      - linux
-      - sdist
-      - windows
     permissions:
       contents: write
     if: startsWith(github.ref, 'refs/tags/')  && github.repository == 'gammu/python-gammu'

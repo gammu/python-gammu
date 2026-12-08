@@ -5,8 +5,8 @@
 set -euo pipefail
 
 # renovate: datasource=github-release-attachments depName=gammu/gammu versioning=loose
-readonly GAMMU_VERSION="1.45.2"
-readonly GAMMU_SHA256="92478c1c6d8df193f3d5e36648fd05fc3eff26254034f025cad2a0ffba5aec23"
+readonly GAMMU_VERSION="1.45.3"
+readonly GAMMU_SHA256="b5c3122ee0384e4a53d7e0a569a8010737ade3b0815fd6b19a34c514ca693e1b"
 readonly GAMMU_PREFIX="${GAMMU_PATH:-/opt/python-gammu-gammu}"
 readonly GAMMU_ARCHIVE="Gammu-${GAMMU_VERSION}.tar.gz"
 readonly GAMMU_URL="https://github.com/gammu/gammu/releases/download/${GAMMU_VERSION}/${GAMMU_ARCHIVE}"

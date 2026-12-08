@@ -1,3 +1,11 @@
+3.5.2
+=====
+
+* Added binary wheels for Linux with musl 1.2+ on x86-64 and ARM64, and for
+  macOS 11 or newer on Intel and Apple Silicon.
+* Added CPython 3.15 wheels for Linux, macOS, and 64-bit Windows.
+* Updated the Gammu library bundled in binary wheels to 1.45.3.
+
 3.5.1
 =====
 

@@ -31,6 +31,7 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Topic :: Communications :: Telephony",
   "Topic :: Software Development :: Libraries :: Python Modules",
   "Topic :: System :: Hardware"
@@ -69,17 +70,23 @@ ignore = [
 ]
 
 [tool.cibuildwheel]
-build = "cp3{10,11,12,13,14}-manylinux*"
+before-all = "bash \"{package}/.github/scripts/build-gammu-wheel.sh\""
+build = "cp*-{manylinux,musllinux,macosx}*"
+skip = "cp*t-*"
 test-command = "pytest test"
 test-requires = ["pytest==9.1.1"]
 test-sources = ["test"]
 
 [tool.cibuildwheel.linux]
-before-all = "bash {package}/.github/scripts/build-gammu-wheel.sh"
 environment = { GAMMU_PATH = "/opt/python-gammu-gammu" }
 manylinux-aarch64-image = "manylinux_2_28"
 manylinux-x86_64-image = "manylinux_2_28"
+musllinux-aarch64-image = "musllinux_1_2"
+musllinux-x86_64-image = "musllinux_1_2"
 repair-wheel-command = "auditwheel repair --strip -w {dest_dir} {wheel}"
+
+[tool.cibuildwheel.macos]
+environment = { GAMMU_PATH = "$RUNNER_TEMP/python-gammu-gammu", MACOSX_DEPLOYMENT_TARGET = "11.0" }
 
 [tool.coverage.paths]
 source = [

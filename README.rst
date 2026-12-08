@@ -45,14 +45,22 @@ Install it using pip installer::
 
     pip install python-gammu
 
-Linux wheels
-============
+Binary wheels
+=============
 
-Binary wheels are available for CPython 3.10 and newer on 64-bit x86 and ARM
-Linux systems using glibc 2.28 or newer. They include a minimal, statically
-linked Gammu library, so installing Gammu separately is not necessary.
+Wheels are available for standard CPython 3.10 through 3.15.
 
-The wheels support core phone protocols, serial connections, converters,
+=========================  ==================
+Platform                   Architectures
+=========================  ==================
+Linux with glibc 2.28+      x86-64, ARM64
+Linux with musl 1.2+       x86-64, ARM64
+macOS 11 or newer          Intel, Apple Silicon
+Windows                    x86-64
+=========================  ==================
+
+Linux and macOS wheels include a minimal, statically linked Gammu library
+that supports core phone protocols, serial connections, converters,
 backups, and the SMSD file and null services. Bluetooth, native USB, IrDA,
 database-backed SMSD services, CURL, GLib/GObject, systemd, gettext, and iconv
 integration are not included.

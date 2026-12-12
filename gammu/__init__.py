@@ -28,6 +28,6 @@ Offsets must be whole seconds strictly between -24 and 24 hours. Individual
 phone backends and file formats may not preserve timezone information.
 """
 
-from gammu._gammu import *  # ruff: ignore[undefined-local-with-import-star]
+from gammu._gammu import *  # ruff: ignore[star-import]
 
-__version__ = "Gammu {}, python-gammu {}".format(*Version())  # ruff: ignore[undefined-local-with-import-star-usage]
+__version__ = "Gammu {}, python-gammu {}".format(*Version())  # ruff: ignore[possibly-undefined-name-with-star-import]

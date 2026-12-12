@@ -94,7 +94,7 @@ async def run(worker) -> None:
         try:
             signal = await worker.get_signal_quality_async()
             print(f"Signal is at {signal['SignalPercent']:d}%")
-        except Exception as e:  # ruff: ignore[blind-except]
+        except Exception as e:  # ruff: ignore[catch-exception-or-base-exception]
             print(f"Exception reading signal: {e}")
 
         await asyncio.sleep(10)
@@ -110,7 +110,7 @@ async def main() -> None:
 
     try:
         await run(worker)
-    except Exception as e:  # ruff: ignore[blind-except]
+    except Exception as e:  # ruff: ignore[catch-exception-or-base-exception]
         print("Exception:")
         print(e)
 

@@ -38,7 +38,7 @@ class GammuAsyncThread(gammu.worker.GammuThread):
         try:
             result = gammu.worker._execute_command(func, params)
         # pylint: disable-next=broad-except
-        except Exception as exception:  # ruff: ignore[blind-except]
+        except Exception as exception:  # ruff: ignore[catch-exception-or-base-exception]
             self._callback(future, None, exception, percentage)
         else:
             self._callback(future, result, None, percentage)
